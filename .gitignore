@@ -214,6 +214,9 @@ tempCodeRunnerFile.py
 # PyPI configuration file
 .pypirc
 
+# Course material (not part of this project's own docs)
+documentation/
+
 # Marimo
 marimo/_static/
 marimo/_lsp/
