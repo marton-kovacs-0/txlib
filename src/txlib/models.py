@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -68,3 +69,30 @@ class Money:
         return Money(self.amount * factor, self.currency)
 
     __rmul__ = __mul__
+
+
+@dataclass(frozen=True, slots=True)
+class Transaction:
+    timestamp: datetime
+    money: Money
+    recipient: str
+
+    def __post_init__(self) -> None:
+        """Validate the timestamp, money, and recipient after construction.
+        Raises TypeError if:
+        timestamp is not datetime, money is not Money, recipient is not a string.
+        """
+        if not isinstance(self.timestamp, datetime):
+            raise TypeError("timestamp must be in datetime format")
+        if not isinstance(self.money, Money):
+            raise TypeError("money must be an instance of Money")
+        if not isinstance(self.recipient, str):
+            raise TypeError("recipient must be a string")
+
+    def is_large(self, threshold: Decimal = Decimal("1000")) -> bool:
+        """Return whether the amount reaches ``threshold`` (inclusive)."""
+        return self.money.amount >= threshold
+
+    def __lt__(self, other: Transaction) -> bool:
+        """Order transactions chronologically, by ``timestamp``."""
+        return self.timestamp < other.timestamp

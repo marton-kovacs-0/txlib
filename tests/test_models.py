@@ -1,9 +1,10 @@
 from dataclasses import FrozenInstanceError
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
 
-from txlib.models import Currency, Money
+from txlib.models import Currency, Money, Transaction
 
 
 def test_rejects_invalid_amount_type() -> None:
@@ -138,3 +139,101 @@ def test_raises_type_error_with_invalid_factor_type(factor: object) -> None:
     money = Money(Decimal("100"), Currency.EUR)
     with pytest.raises(TypeError):
         money * factor
+
+
+def test_money_is_hashable() -> None:
+    money = Money(Decimal("100"), Currency.EUR)
+    money_set = {money}
+    assert money in money_set
+
+
+@pytest.mark.parametrize(
+    ("timestamp", "money", "recipient"),
+    [
+        ("not a datetime", Money(Decimal("100"), Currency.EUR), "Amazon"),
+        (datetime.now(), "not a Money", "Amazon"),
+        (datetime.now(), Money(Decimal("100"), Currency.EUR), 123),
+    ],
+)
+def test_raises_type_error_with_invalid_arguments(
+    timestamp: object, money: object, recipient: object
+) -> None:
+    with pytest.raises(TypeError):
+        Transaction(timestamp, money, recipient)
+
+
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        (Decimal("1000"), True),
+        (Decimal("1500"), True),
+        (Decimal("999"), False),
+    ],
+)
+def test_is_large_with_various_amounts(amount: Decimal, expected: bool) -> None:
+    transaction = Transaction(datetime.now(), Money(amount, Currency.EUR), "Anna")
+    assert transaction.is_large() is expected
+
+
+def test_sorting_based_on_timestamp_orders_correctly() -> None:
+    t1 = datetime(2026, 12, 7)
+    t2 = datetime(2026, 12, 8)
+    t3 = datetime(2026, 12, 9)
+
+    transactions = [
+        Transaction(t3, Money(Decimal("100"), Currency.EUR), "Anna"),
+        Transaction(t2, Money(Decimal("100"), Currency.EUR), "Mike"),
+        Transaction(t1, Money(Decimal("100"), Currency.EUR), "John"),
+    ]
+    ordered = sorted(transactions)
+
+    assert ordered[0].timestamp == t1
+    assert ordered[1].timestamp == t2
+    assert ordered[2].timestamp == t3
+
+
+def test_sorting_with_equal_timestamps_preserves_original_order() -> None:
+    tied_timestamp = datetime(2026, 12, 8)
+
+    transactions = [
+        Transaction(tied_timestamp, Money(Decimal("100"), Currency.EUR), "Anna"),
+        Transaction(tied_timestamp, Money(Decimal("100"), Currency.EUR), "Mike"),
+    ]
+    ordered = sorted(transactions)
+
+    assert ordered[0].recipient == "Anna"
+    assert ordered[1].recipient == "Mike"
+
+
+def test_comparison_works_based_on_timestamp() -> None:
+    t1 = datetime(2026, 10, 1)
+    t2 = datetime(2026, 10, 2)
+
+    transaction1 = Transaction(t1, Money(Decimal("100"), Currency.EUR), "Bob")
+    transaction2 = Transaction(t2, Money(Decimal("100"), Currency.EUR), "Anna")
+
+    assert transaction1 < transaction2
+
+
+@pytest.mark.parametrize(
+    ("threshold", "expected"),
+    [(Decimal("1001"), False), (Decimal("100"), True), (Decimal("10000"), False)],
+)
+def test_is_large_works_correctly_with_different_thresholds(
+    threshold: Decimal, expected: bool
+) -> None:
+    transaction = Transaction(datetime.now(), Money(Decimal("1000"), Currency.EUR), "Anna")
+    assert transaction.is_large(threshold) == expected
+
+
+def test_transaction_is_immutable() -> None:
+    transaction = Transaction(datetime.now(), Money(Decimal("1000"), Currency.EUR), "Anna")
+
+    with pytest.raises(FrozenInstanceError):
+        transaction.recipient = "John"
+
+
+def test_transaction_is_hashable() -> None:
+    transaction = Transaction(datetime.now(), Money(Decimal("1000"), Currency.EUR), "Anna")
+    transaction_set = {transaction}
+    assert transaction in transaction_set
